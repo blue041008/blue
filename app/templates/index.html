@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>待办事项管理系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📋 待办事项管理系统</h1>
+
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="搜索待办事项...">
+            <button onclick="searchTodos()">🔍 搜索</button>
+        </div>
+
+        <div class="add-box">
+            <input type="text" id="titleInput" placeholder="标题（必填，最多100字）" maxlength="100">
+            <textarea id="contentInput" placeholder="详细内容（选填）" rows="3"></textarea>
+            <button id="addBtn" onclick="addTodo()">➕ 新增</button>
+        </div>
+
+        <div id="todoList" class="todo-list">
+            {% for todo in todos %}
+            <div class="todo-item" data-id="{{ todo.id }}">
+                <div class="todo-info">
+                    <h3>{{ todo.title }}</h3>
+                    <p>{{ todo.content or '无详细内容' }}</p>
+                    <span class="status {{ todo.status }}">{{ todo.status }}</span>
+                    <span class="time">{{ todo.created_at }}</span>
+                </div>
+                <div class="todo-actions">
+                    <select class="status-select" onchange="updateStatus({{ todo.id }}, this.value)">
+                        <option value="待办" {% if todo.status == '待办' %}selected{% endif %}>待办</option>
+                        <option value="进行中" {% if todo.status == '进行中' %}selected{% endif %}>进行中</option>
+                        <option value="已完成" {% if todo.status == '已完成' %}selected{% endif %}>已完成</option>
+                    </select>
+                    <button class="del-btn" onclick="deleteTodo({{ todo.id }})">🗑 删除</button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        async function loadTodos() {
+            const res = await fetch('/api/todos');
+            const data = await res.json();
+            const list = document.getElementById('todoList');
+            list.innerHTML = data.map(t => `
+                <div class="todo-item" data-id="${t.id}">
+                    <div class="todo-info">
+                        <h3>${escapeHtml(t.title)}</h3>
+                        <p>${escapeHtml(t.content || '无详细内容')}</p>
+                        <span class="status ${t.status}">${t.status}</span>
+                        <span class="time">${t.created_at}</span>
+                    </div>
+                    <div class="todo-actions">
+                        <select class="status-select" onchange="updateStatus(${t.id}, this.value)">
+                            <option value="待办" ${t.status==='待办'?'selected':''}>待办</option>
+                            <option value="进行中" ${t.status==='进行中'?'selected':''}>进行中</option>
+                            <option value="已完成" ${t.status==='已完成'?'selected':''}>已完成</option>
+                        </select>
+                        <button class="del-btn" onclick="deleteTodo(${t.id})">🗑 删除</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function addTodo() {
+            const title = document.getElementById('titleInput').value.trim();
+            const content = document.getElementById('contentInput').value.trim();
+            if (!title) { alert('标题不能为空！'); return; }
+            const res = await fetch('/api/todos', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({title, content})
+            });
+            if (res.ok) {
+                document.getElementById('titleInput').value = '';
+                document.getElementById('contentInput').value = '';
+                loadTodos();
+            } else {
+                const err = await res.json();
+                alert(err.error);
+            }
+        }
+
+        async function updateStatus(id, status) {
+            await fetch(`/api/todos/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({status})
+            });
+            loadTodos();
+        }
+
+        async function deleteTodo(id) {
+            if (!confirm('确定要删除吗？')) return;
+            await fetch(`/api/todos/${id}`, {method: 'DELETE'});
+            loadTodos();
+        }
+
+        async function searchTodos() {
+            const keyword = document.getElementById('searchInput').value.trim();
+            if (!keyword) { loadTodos(); return; }
+            const res = await fetch(`/api/todos/search?q=${encodeURIComponent(keyword)}`);
+            const data = await res.json();
+            const list = document.getElementById('todoList');
+            list.innerHTML = data.map(t => `
+                <div class="todo-item" data-id="${t.id}">
+                    <div class="todo-info">
+                        <h3>${escapeHtml(t.title)}</h3>
+                        <p>${escapeHtml(t.content || '无详细内容')}</p>
+                        <span class="status ${t.status}">${t.status}</span>
+                        <span class="time">${t.created_at}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
